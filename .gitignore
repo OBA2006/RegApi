@@ -1,0 +1,10 @@
+appsettings.json
+# Ignore build folders
+bin/
+obj/
+
+# Ignore Visual Studio temporary files
+.vs/
+
+# Ignore Secret Keys
+appsettings.json

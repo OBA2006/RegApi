@@ -9,12 +9,19 @@ using RegApi.Data;
 using RegApi.Models;      
 using RegApi.Services;   
 using System.Text;
+using RegApi.Middleware;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// CONFIGURE SERILOG
+builder.Host.UseSerilog((context, configuration) => 
+    configuration.ReadFrom.Configuration(context.Configuration));
+
 // 1. Database Setup
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"),
+        sqlOptions => sqlOptions.EnableRetryOnFailure()));
 
 // 2. Identity Setup
 builder.Services.AddIdentity<AppUser, IdentityRole>()
@@ -78,7 +85,9 @@ builder.Services.AddScoped<AuthService>();
 // Auto-register all validators
 builder.Services.AddFluentValidationAutoValidation()
                 .AddValidatorsFromAssemblyContaining<Program>();
-
+// Register the Encryption Service
+builder.Services.AddSingleton<RegApi.Services.IEncryptionService, RegApi.Services.EncryptionService>();
+builder.Services.AddSingleton<RegApi.Services.IApiCryptoService, RegApi.Services.ApiCryptoService>();
 var app = builder.Build();
 
 // Pipeline
@@ -89,8 +98,34 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+//  (The ID Generator):
+app.UseMiddleware<RegApi.Middleware.CorrelationIdMiddleware>();
+app.UseSerilogRequestLogging();
+app.UseMiddleware<ExceptionMiddleware>();
+app.UseMiddleware<RegApi.Middleware.EncryptionMiddleware>();
 app.UseAuthentication(); 
 app.UseAuthorization();
+app.UseMiddleware<RegApi.Middleware.AuditMiddleware>();
 app.MapControllers();
 
+// --- START AUTO-MIGRATION ---
+// --- START AUTO-MIGRATION ---
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    try
+    {
+        var context = services.GetRequiredService<RegApi.Data.AppDbContext>();
+        context.Database.Migrate();
+    }
+    catch (Exception ex)
+    {
+        var logger = services.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "An error occurred while migrating the database.");
+    }
+}
+// --- END AUTO-MIGRATION ---
+
 app.Run();
+
+

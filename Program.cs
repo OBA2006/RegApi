@@ -108,7 +108,8 @@ app.UseAuthorization();
 app.UseMiddleware<RegApi.Middleware.AuditMiddleware>();
 app.MapControllers();
 
-// --- START AUTO-MIGRATION ---
+app.MapControllers();
+
 // --- START AUTO-MIGRATION ---
 using (var scope = app.Services.CreateScope())
 {
@@ -127,5 +128,3 @@ using (var scope = app.Services.CreateScope())
 // --- END AUTO-MIGRATION ---
 
 app.Run();
-
-
